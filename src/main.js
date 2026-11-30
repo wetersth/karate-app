@@ -13,7 +13,7 @@ function ageLabel(age){if(age===''||age===null||age===undefined||!Number.isFinit
 function kyuLabel(value){if(value===0||value==='0')return '0 кю · Белый пояс';if(value!==''&&value!==null&&value!==undefined)return `${value} кю`;return 'Кю не указан';}
 function render(){
  const active=students.filter(s=>s.active!==false).length;
- app.innerHTML=`<header><img class="brand-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div><div class="brand">DOJO KAISAR</div><div class="sub">Управление dojo</div></div><button class="backup" id="backup">Резервная копия</button></header>
+ app.innerHTML=`<header><img class="brand-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div><div class="brand">DOJO KAISAR</div><div class="sub">Управление dojo</div></div><button class="backup" id="backup">Резервная копия</button><button class="backup restore" id="restore">Восстановить</button><input id="restoreFile" type="file" accept="application/json,.json" hidden></header>
  <main>${view==='home'?homeView(active):`<section class="summary"><div><small>АКТИВНЫЕ УЧЕНИКИ</small><strong>${active}</strong><span>В базе всего: ${students.length}</span></div><button class="primary" id="add">＋ Добавить ученика</button></section>
  <nav class="nav-tabs" aria-label="Разделы приложения"><button class="nav-tab ${view==='home'?'on':''}" data-view="home">Главная</button><button class="nav-tab ${view==='students'?'on':''}" data-view="students">База учеников</button><button class="nav-tab ${view==='tournament'?'on':''}" data-view="tournament">Заявка на турнир</button></nav>
  ${view==='students'?studentsView():tournamentView()}`}</main>`;
@@ -23,6 +23,8 @@ function render(){
  document.querySelector('#addEmpty')?.addEventListener('click',()=>studentForm());
  document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
  document.querySelector('#backup').onclick=backup;
+ document.querySelector('#restore').onclick=()=>document.querySelector('#restoreFile').click();
+ document.querySelector('#restoreFile').addEventListener('change',restoreBackup);
  document.querySelector('#search')?.addEventListener('input',e=>filterStudents(e.target.value));
  document.querySelector('#export')?.addEventListener('click',exportExcel);
  document.querySelector('#date')?.addEventListener('change',e=>{tournamentDate=e.target.value;render();});
@@ -105,5 +107,26 @@ function studentForm(s){
  document.body.append(modal);renderStep();
 }
 function exportExcel(){let list=students.filter(s=>selected.has(s.id)).map(s=>({s,w:weights[s.id]}));list.sort((a,b)=>{const rank=g=>g==='M'?0:g==='F'?1:2;let genderOrder=rank(a.s.gender)-rank(b.s.gender);if(genderOrder)return genderOrder;let ageA=ageAt(a.s.dob,tournamentDate),ageB=ageAt(b.s.dob,tournamentDate);if(ageA===''&&ageB!=='')return 1;if(ageB===''&&ageA!=='')return -1;return (Number(ageA)||0)-(Number(ageB)||0)||String(a.s.last||'').localeCompare(String(b.s.last||''),'ru')||String(a.s.first||'').localeCompare(String(b.s.first||''),'ru');});let rows=[['ФИО','Др','Лет','Кю','Вес'],...list.map(({s,w})=>[`${s.last||''} ${s.first||''}`.trim()||'—',dateFmt(s.dob),ageAt(s.dob,tournamentDate),s.kyu===''||s.kyu===null||s.kyu===undefined?'':Number(s.kyu),w===''||w==null?'':Number(w)])];let ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:28},{wch:14},{wch:7},{wch:7},{wch:8}];ws['!autofilter']={ref:`A1:E${rows.length}`};let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Заявка');XLSX.writeFile(wb,`DOJO_KAISAR_Заявка_${tournamentDate}.xlsx`);}
-function backup(){let blob=new Blob([JSON.stringify({app:'DOJO KAISAR',version:1,students},null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='dojo-kaisar-backup.json';a.click();URL.revokeObjectURL(a.href);}
+function backup(){let blob=new Blob([JSON.stringify({app:'DOJO KAISAR',version:1,students},null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='dojo-kaisar-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+async function restoreBackup(event){
+ const file=event.target.files?.[0];
+ if(!file)return;
+ try{
+  const parsed=JSON.parse(await file.text());
+  if(parsed?.app && parsed.app!=='DOJO KAISAR')throw new Error('Этот файл не является резервной копией DOJO KAISAR.');
+  if(!Array.isArray(parsed?.students))throw new Error('В файле не найден список учеников. Выбери файл dojo-kaisar-backup.json.');
+  const incoming=parsed.students;
+  if(incoming.some(item=>!item||typeof item!=='object'||Array.isArray(item)))throw new Error('Файл содержит некорректные записи учеников.');
+  const count=incoming.length;
+  const confirmed=confirm(`В резервной копии найдено записей: ${count}.\nСейчас в приложении записей: ${students.length}.\n\nЗаменить текущую базу данными из резервной копии? Текущая база будет перезаписана.`);
+  if(!confirmed)return;
+  students=incoming.map(item=>({...item,id:item.id||crypto.randomUUID()}));
+  save();selected.clear();weights={};view='home';render();
+  alert(`Восстановление завершено. Загружено записей: ${students.length}.`);
+ }catch(error){
+  alert(`Не удалось восстановить базу: ${error?.message||'неизвестная ошибка'}`);
+ }finally{
+  event.target.value='';
+ }
+}
 render();

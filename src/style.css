@@ -56,7 +56,8 @@ header {
   margin-left: auto; background: transparent; color: #ededf0; border: 1px solid #5b3037;
   border-radius: 9px; padding: 9px 12px; font-size: 12px;
 }
-.backup:hover { background: var(--accent-soft); border-color: var(--accent); }
+.backup:hover, .restore:hover { background: var(--accent-soft); border-color: var(--accent); }
+.restore { margin-left: 0; }
 main { max-width: 1040px; margin: 24px auto; padding: 0 16px 30px; }
 
 .summary {
@@ -218,7 +219,7 @@ details summary { cursor: pointer; margin-bottom: 12px; }
 
 @media (max-width: 600px) {
   header { padding: 10px 14px; }
-  .backup { font-size: 11px; padding: 8px; }
+  .backup, .restore { font-size: 10px; padding: 8px 7px; }
   main { margin: 16px auto; padding: 0 12px 24px; }
   .summary { align-items: flex-start; flex-direction: column; }
   .summary .primary { width: 100%; }
