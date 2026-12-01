@@ -72,7 +72,7 @@ function studentForm(s){
  let draftDate={day:dateParts[2]||'',month:dateParts[1]||'',year:dateParts[0]||''};
  const data={
   first:s?.first||'',last:s?.last||'',dob:s?.dob||'',gender:s?.gender||'',kyu:s?.kyu??'',
-  active:s?.active!==false,p1name:s?.p1name||'',p1phone:s?.p1phone||'',p2name:s?.p2name||'',p2phone:s?.p2phone||''
+status:s?studentStatus(s):'active',active:s?.active!==false,p1name:s?.p1name||'',p1phone:s?.p1phone||'',p2name:s?.p2name||'',p2phone:s?.p2phone||''
  };
  const steps=[
   {title:'Имя и фамилия',description:'Укажи имя и фамилию ученика.',key:'name'},
