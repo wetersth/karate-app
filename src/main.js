@@ -64,8 +64,6 @@ document.querySelectorAll('[data-status]').forEach(control=>{
     if(!student)return;
     student.status=control.value;
     student.active=control.value==='active';
-    student.status=control.value;
-student.active=control.value==='active';
 if(control.value!=='active') selected.delete(student.id);
 save();
 render();
