@@ -10,7 +10,24 @@ let students=JSON.parse(
 let view='home', tournamentDate=localDateISO(), selected=new Set(), weights={};
 const app=document.querySelector('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function studentStatus(s){
+  if(['active','temporarily_inactive','inactive'].includes(s.status)){
+    return s.status;
+  }
+  return s.active===false?'inactive':'active';
+}
+
+function studentStatusLabel(status){
+  if(status==='temporarily_inactive') return 'Временно неактивный';
+  if(status==='inactive') return 'Неактивный';
+  return 'Активный';
+}
+
 function save(){
+  students=students.map(s=>{
+    const status=studentStatus(s);
+    return {...s,status,active:status==='active'};
+  });
   localStorage.setItem(STORAGE,JSON.stringify(students));
 }
 function localDateISO(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
