@@ -109,7 +109,7 @@ status:s?studentStatus(s):'active',active:s?.active!==false,p1name:s?.p1name||''
   else if(step===1){draftDate={day:value('day'),month:value('month'),year:value('year')};}
   else if(step===2)data.gender=modal.querySelector('[name="gender"]:checked')?.value||'';
   else if(step===3)data.kyu=value('kyu');
-  else if(step===4)data.active=value('active')!=='false';
+  else if(step===4)data.status=value('status')||'active';
   else if(step===5){data.p1name=value('p1name');data.p1phone=value('p1phone');}
   else if(step===6){data.p2name=value('p2name');data.p2phone=value('p2phone');}
  }
