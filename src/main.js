@@ -40,7 +40,7 @@ function render(){
 const temporary=students.filter(s=>studentStatus(s)==='temporarily_inactive').length;
 const inactive=students.filter(s=>studentStatus(s)==='inactive').length;
  app.innerHTML=`<header><img class="brand-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div><div class="brand">DOJO KAISAR</div><div class="sub">Управление dojo</div></div><button class="backup" id="backup">Резервная копия</button><button class="backup restore" id="restore">Восстановить</button><input id="restoreFile" type="file" accept="application/json,.json" hidden></header>
- <main>${view==='home'?homeView(active):`<section class="summary"><div><small>АКТИВНЫЕ УЧЕНИКИ</small><strong>${active}</strong><span>В базе всего: ${students.length}</span></div><button class="primary" id="add">＋ Добавить ученика</button></section>
+ <main>${view==='home'?homeView(active):`<section class="summary"><div><small>АКТИВНЫЕ УЧЕНИКИ</small><strong>${active}</strong><span>Временно неактивных: ${temporary} · Неактивных: ${inactive} · Всего: ${students.length}</span></div><button class="primary" id="add">＋ Добавить ученика</button></section>
  <nav class="nav-tabs" aria-label="Разделы приложения"><button class="nav-tab ${view==='home'?'on':''}" data-view="home">Главная</button><button class="nav-tab ${view==='students'?'on':''}" data-view="students">База учеников</button><button class="nav-tab ${view==='tournament'?'on':''}" data-view="tournament">Заявка на турнир</button></nav>
  ${view==='students'?studentsView():tournamentView()}`}</main>`;
  document.querySelector('#add')?.addEventListener('click',()=>studentForm());
