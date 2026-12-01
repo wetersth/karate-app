@@ -70,11 +70,6 @@ render();
 });
 });
 }
-    save();
-    render();
-  });
-});
-}
 function homeView(active){return `<section class="welcome"><img class="welcome-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div class="welcome-kicker">DOJO KAISAR</div><h1>Добро пожаловать!</h1><p>Что вы хотите сделать?</p><div class="home-actions"><button class="home-action home-add" id="startAdd"><span class="home-action-icon">＋</span><span><b>Добавить ученика</b><small>Создать новую карточку спортсмена</small></span><span class="home-arrow">›</span></button><button class="home-action" id="viewDatabase"><span class="home-action-icon">☷</span><span><b>Посмотреть базу</b><small>${active} активных учеников · ${students.length} записей всего</small></span><span class="home-arrow">›</span></button></div></section>`}
 function studentsView(){
  const today=localDateISO();
