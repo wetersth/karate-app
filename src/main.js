@@ -61,7 +61,67 @@ const inactive=students.filter(s=>studentStatus(s)==='inactive').length;
  document.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{let s=students.find(s=>s.id===b.dataset.toggle);s.active=s.active===false?true:false;save();render();});
 }
 function homeView(active){return `<section class="welcome"><img class="welcome-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div class="welcome-kicker">DOJO KAISAR</div><h1>Добро пожаловать!</h1><p>Что вы хотите сделать?</p><div class="home-actions"><button class="home-action home-add" id="startAdd"><span class="home-action-icon">＋</span><span><b>Добавить ученика</b><small>Создать новую карточку спортсмена</small></span><span class="home-arrow">›</span></button><button class="home-action" id="viewDatabase"><span class="home-action-icon">☷</span><span><b>Посмотреть базу</b><small>${active} активных учеников · ${students.length} записей всего</small></span><span class="home-arrow">›</span></button></div></section>`}
-function studentsView(){const today=localDateISO();return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div><div class="student-list">${students.length?students.map(s=>`<article class="student ${s.active===false?'inactive':''}"><div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div><div class="student-info"><b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b><small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${s.active===false?'Неактивен':'Активен'}</small></div><button class="edit" data-edit="${s.id}">Изменить</button><button class="status" title="Переключить статус" data-toggle="${s.id}">${s.active===false?'🔴':'🟢'}</button></article>`).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}</div>`}
+function studentsView(){  const today=localDateISO();  return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>  <div class="student-list">${students.length?students.map(s=>{   const status=studentStatus(s);   return `<article class="student ${status==='active'?'':'inactive'}">    <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>    <div class="student-info">     <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>     <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>    </div>    <select data-status="${s.id}">     <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>     <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>     <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>    </select>    <button class="edit" data-edit="${s.id}">Изменить</button>   </article>`;  }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}  </div>`; }
+ const today=localDateISO();
+ return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>
+ <div class="student-list">${students.length?students.map(s=>{
+  const status=studentStatus(s);
+  return `<article class="student ${status==='active'?'':'inactive'}">
+   <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>
+   <div class="student-info">
+    <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>
+    <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>
+   </div>
+   <select data-status="${s.id}">
+    <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>
+    <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>
+    <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>
+   </select>
+   <button class="edit" data-edit="${s.id}">Изменить</button>
+  </article>`;
+ }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}
+ </div>`;
+}
+ const today=localDateISO();
+ return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>
+ <div class="student-list">${students.length?students.map(s=>{
+  const status=studentStatus(s);
+  return `<article class="student ${status==='active'?'':'inactive'}">
+   <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>
+   <div class="student-info">
+    <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>
+    <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>
+   </div>
+   <select data-status="${s.id}">
+    <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>
+    <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>
+    <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>
+   </select>
+   <button class="edit" data-edit="${s.id}">Изменить</button>
+  </article>`;
+ }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}
+ </div>`;
+}
+ const today=localDateISO();
+ return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>
+ <div class="student-list">${students.length?students.map(s=>{
+  const status=studentStatus(s);
+  return `<article class="student ${status==='active'?'':'inactive'}">
+   <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>
+   <div class="student-info">
+    <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>
+    <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>
+   </div>
+   <select data-status="${s.id}" aria-label="Статус ученика">
+    <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>
+    <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>
+    <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>
+   </select>
+   <button class="edit" data-edit="${s.id}">Изменить</button>
+  </article>`;
+ }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}
+ </div>`;
+}
 function filterStudents(q){document.querySelectorAll('.student').forEach(el=>el.style.display=el.innerText.toLowerCase().includes(q.toLowerCase())?'flex':'none');}
 function tournamentView(){let list=students.filter(s=>selected.has(s.id));return `<div class="tournament-head"><h2>Заявка на соревнования</h2><p>Выбери спортсменов из базы, внеси фактический вес и выгрузи заявку.</p><label>Дата соревнований<input id="date" type="date" value="${tournamentDate}"/></label></div><div class="toolbar"><input id="search" placeholder="Найти ученика…"/><label class="selectall"><input type="checkbox" id="selectAll" ${students.filter(s=>s.active!==false).every(s=>selected.has(s.id))&&students.some(s=>s.active!==false)?'checked':''}/> Выбрать активных</label></div><div class="student-list">${students.map(s=>`<article class="student ${s.active===false?'inactive':''}"><input type="checkbox" data-pick="${s.id}" ${selected.has(s.id)?'checked':''} ${s.active===false?'disabled':''} ${s.active===false?'disabled':''}/><div class="student-info"><b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b><small>${esc(ageLabel(ageAt(s.dob,tournamentDate)))} · ${esc(kyuLabel(s.kyu))} ${s.active===false?'· Неактивен':''}</small></div>${selected.has(s.id)?`<label class="weight">Вес, кг<input type="number" step="0.1" min="0" placeholder="—" data-weight="${s.id}" value="${esc(weights[s.id]??'')}"/></label>`:''}</article>`).join('')}</div><div class="exportbar"><span>В заявке: <b>${list.length}</b></span><button class="primary" id="export" ${list.length?'':'disabled'}>Экспорт в Excel</button></div>`}
 function studentForm(s){
