@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'android-plugin/**'
       - 'public/**'
       - 'index.html'
       - 'package.json'
@@ -47,6 +48,17 @@ jobs:
 
       - name: Add Android platform
         run: npx cap add android
+
+      - name: Generate Android launcher icons
+        run: npx @capacitor/assets generate --android --assetPath public
+
+      - name: Install DOJO KAISAR Android folder-storage plugin
+        run: |
+          MAIN_ACTIVITY=$(find android/app/src/main/java -type f -name 'MainActivity.java' -print -quit)
+          if [ -z "$MAIN_ACTIVITY" ]; then echo "MainActivity.java not found"; exit 1; fi
+          JAVA_DIR=$(dirname "$MAIN_ACTIVITY")
+          cp android-plugin/ApplicationStoragePlugin.java "$JAVA_DIR/ApplicationStoragePlugin.java"
+          cp android-plugin/MainActivity.java "$JAVA_DIR/MainActivity.java"
 
       - name: Sync Capacitor
         run: npx cap sync android
