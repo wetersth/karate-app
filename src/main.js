@@ -61,10 +61,14 @@ const inactive=students.filter(s=>studentStatus(s)==='inactive').length;
  document.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{let s=students.find(s=>s.id===b.dataset.toggle);s.active=s.active===false?true:false;save();render();});
 }
 function homeView(active){return `<section class="welcome"><img class="welcome-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div class="welcome-kicker">DOJO KAISAR</div><h1>Добро пожаловать!</h1><p>Что вы хотите сделать?</p><div class="home-actions"><button class="home-action home-add" id="startAdd"><span class="home-action-icon">＋</span><span><b>Добавить ученика</b><small>Создать новую карточку спортсмена</small></span><span class="home-arrow">›</span></button><button class="home-action" id="viewDatabase"><span class="home-action-icon">☷</span><span><b>Посмотреть базу</b><small>${active} активных учеников · ${students.length} записей всего</small></span><span class="home-arrow">›</span></button></div></section>`}
-function studentsView(){  const today=localDateISO();  return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>  <div class="student-list">${students.length?students.map(s=>{   const status=studentStatus(s);   return `<article class="student ${status==='active'?'':'inactive'}">    <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>    <div class="student-info">     <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>     <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>    </div>    <select data-status="${s.id}">     <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>     <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>     <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>    </select>    <button class="edit" data-edit="${s.id}">Изменить</button>   </article>`;  }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}  </div>`; }
+function studentsView(){
  const today=localDateISO();
- return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>
- <div class="student-list">${students.length?students.map(s=>{
+ return `<div class="toolbar">
+ <input id="search" placeholder="Поиск по фамилии или имени…"/>
+ <span class="count">${students.length} записей</span>
+ </div>
+ <div class="student-list">
+ ${students.length?students.map(s=>{
   const status=studentStatus(s);
   return `<article class="student ${status==='active'?'':'inactive'}">
    <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>
@@ -79,47 +83,7 @@ function studentsView(){  const today=localDateISO();  return `<div class="toolb
    </select>
    <button class="edit" data-edit="${s.id}">Изменить</button>
   </article>`;
- }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}
- </div>`;
-}
- const today=localDateISO();
- return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>
- <div class="student-list">${students.length?students.map(s=>{
-  const status=studentStatus(s);
-  return `<article class="student ${status==='active'?'':'inactive'}">
-   <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>
-   <div class="student-info">
-    <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>
-    <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>
-   </div>
-   <select data-status="${s.id}">
-    <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>
-    <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>
-    <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>
-   </select>
-   <button class="edit" data-edit="${s.id}">Изменить</button>
-  </article>`;
- }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}
- </div>`;
-}
- const today=localDateISO();
- return `<div class="toolbar"><input id="search" placeholder="Поиск по фамилии или имени…"/><span class="count">${students.length} записей</span></div>
- <div class="student-list">${students.length?students.map(s=>{
-  const status=studentStatus(s);
-  return `<article class="student ${status==='active'?'':'inactive'}">
-   <div class="avatar">${esc((s.first||'?')[0])}${esc((s.last||'?')[0])}</div>
-   <div class="student-info">
-    <b>${esc(`${s.last||''} ${s.first||''}`.trim()||'Имя не указано')}</b>
-    <small>${esc(ageLabel(ageAt(s.dob,today)))} · ${esc(kyuLabel(s.kyu))} · ${studentStatusLabel(status)}</small>
-   </div>
-   <select data-status="${s.id}" aria-label="Статус ученика">
-    <option value="active" ${status==='active'?'selected':''}>🟢 Активный</option>
-    <option value="temporarily_inactive" ${status==='temporarily_inactive'?'selected':''}>🟡 Временно неактивный</option>
-    <option value="inactive" ${status==='inactive'?'selected':''}>🔴 Неактивный</option>
-   </select>
-   <button class="edit" data-edit="${s.id}">Изменить</button>
-  </article>`;
- }).join(''):`<div class="empty"><div class="empty-icon">🥋</div><b>База пока пустая</b><p>Добавь первого ученика, чтобы начать.</p><button class="primary" id="addEmpty">＋ Добавить ученика</button></div>`}
+ }).join(''):`<div class="empty"><b>База пока пустая</b></div>`}
  </div>`;
 }
 function filterStudents(q){document.querySelectorAll('.student').forEach(el=>el.style.display=el.innerText.toLowerCase().includes(q.toLowerCase())?'flex':'none');}
