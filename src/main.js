@@ -36,7 +36,9 @@ function dateFmt(d){if(!d)return '';let [y,m,day]=d.split('-');return `${day}.${
 function ageLabel(age){if(age===''||age===null||age===undefined||!Number.isFinite(Number(age)))return 'Возраст не указан';const n=Number(age),last2=n%100,last1=n%10;const word=last2>=11&&last2<=14?'лет':last1===1?'год':last1>=2&&last1<=4?'года':'лет';return `${n} ${word}`;}
 function kyuLabel(value){if(value===0||value==='0')return '0 кю · Белый пояс';if(value!==''&&value!==null&&value!==undefined)return `${value} кю`;return 'Кю не указан';}
 function render(){
- const active=students.filter(s=>s.active!==false).length;
+ const active=students.filter(s=>studentStatus(s)==='active').length;
+const temporary=students.filter(s=>studentStatus(s)==='temporarily_inactive').length;
+const inactive=students.filter(s=>studentStatus(s)==='inactive').length;
  app.innerHTML=`<header><img class="brand-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/><div><div class="brand">DOJO KAISAR</div><div class="sub">Управление dojo</div></div><button class="backup" id="backup">Резервная копия</button><button class="backup restore" id="restore">Восстановить</button><input id="restoreFile" type="file" accept="application/json,.json" hidden></header>
  <main>${view==='home'?homeView(active):`<section class="summary"><div><small>АКТИВНЫЕ УЧЕНИКИ</small><strong>${active}</strong><span>В базе всего: ${students.length}</span></div><button class="primary" id="add">＋ Добавить ученика</button></section>
  <nav class="nav-tabs" aria-label="Разделы приложения"><button class="nav-tab ${view==='home'?'on':''}" data-view="home">Главная</button><button class="nav-tab ${view==='students'?'on':''}" data-view="students">База учеников</button><button class="nav-tab ${view==='tournament'?'on':''}" data-view="tournament">Заявка на турнир</button></nav>
