@@ -1,11 +1,18 @@
 import * as XLSX from 'xlsx';
 import './style.css';
-const STORAGE='dojo-kaisar-students-v1';
-let students=JSON.parse(localStorage.getItem(STORAGE)||'[]');
+const STORAGE='dojo-kaisar-students-v2';
+const OLD_STORAGE='dojo-kaisar-students-v1';
+let students=JSON.parse(
+  localStorage.getItem(STORAGE) ??
+  localStorage.getItem(OLD_STORAGE) ??
+  '[]'
+);
 let view='home', tournamentDate=localDateISO(), selected=new Set(), weights={};
 const app=document.querySelector('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function save(){localStorage.setItem(STORAGE,JSON.stringify(students));}
+function save(){
+  localStorage.setItem(STORAGE,JSON.stringify(students));
+}
 function localDateISO(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function ageAt(d,date){if(!d||!date)return '';let b=new Date(d+'T00:00:00'),t=new Date(date+'T00:00:00');let a=t.getFullYear()-b.getFullYear();if(t.getMonth()<b.getMonth()||(t.getMonth()===b.getMonth()&&t.getDate()<b.getDate()))a--;return a;}
 function dateFmt(d){if(!d)return '';let [y,m,day]=d.split('-');return `${day}.${m}.${y}`;}
