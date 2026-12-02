@@ -145,6 +145,51 @@ public class ApplicationStoragePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void saveBackup(PluginCall call) {
+        String fileName = call.getString("fileName");
+        String data = call.getString("data");
+        if (fileName == null || fileName.trim().isEmpty() || data == null) {
+            call.reject("Не переданы имя или содержимое резервной копии.");
+            return;
+        }
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, fileName);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        getActivity().runOnUiThread(() -> startActivityForResult(call, intent, "backupDocumentCreated"));
+    }
+
+    @ActivityCallback
+    private void backupDocumentCreated(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null
+                || result.getData().getData() == null) {
+            call.reject("Сохранение резервной копии отменено.");
+            return;
+        }
+
+        Uri uri = result.getData().getData();
+        String fileName = call.getString("fileName");
+        String data = call.getString("data");
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            try (OutputStream output = getContext().getContentResolver().openOutputStream(uri, "w")) {
+                if (output == null) throw new IllegalStateException("Не удалось открыть файл для записи.");
+                output.write(bytes);
+                output.flush();
+            }
+            JSObject response = new JSObject();
+            response.put("uri", uri.toString());
+            response.put("fileName", fileName);
+            call.resolve(response);
+        } catch (Exception error) {
+            call.reject("Не удалось записать резервную копию. Выбери другое место хранения.", error);
+        }
+    }
+
+    @PluginMethod
     public void openFile(PluginCall call) {
         String value = call.getString("uri");
         String mimeType = call.getString("mimeType");
