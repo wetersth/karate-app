@@ -77,11 +77,55 @@ let storageFolderLoaded = { tournament: false, exam: false };
 const app = document.querySelector('#app');
 const statusStyles = document.createElement('style');
 statusStyles.textContent = `
-  .student select[data-status] { max-width:190px; min-width:150px; background:#101114; color:var(--text); border:1px solid #474850; border-radius:8px; padding:8px 28px 8px 9px; font:inherit; font-size:12px; }
-  .student select[data-status]:focus { border-color:var(--accent); outline:2px solid #d3263b33; }
-  .delete-student { background:#2a171b; color:#ff9aa5; border:1px solid #60303a; border-radius:8px; padding:8px 10px; font-size:12px; white-space:nowrap; }
-  .delete-student:hover { background:#4a1b25; border-color:var(--accent); }
-  @media (max-width:600px) { .student { flex-wrap:wrap; } .student select[data-status] { margin-left:50px; flex:1 1 150px; max-width:none; } .delete-student { padding:8px 7px; } }
+  .student {
+    display:grid;
+    grid-template-columns:48px minmax(0,1fr) auto;
+    grid-template-areas:"avatar info controls";
+    align-items:center;
+    gap:10px 12px;
+  }
+  .student .avatar { grid-area:avatar; }
+  .student .student-info { grid-area:info; width:100%; min-width:0; align-self:center; }
+  .student .student-info b {
+    display:block; white-space:normal; overflow:visible; text-overflow:clip;
+    overflow-wrap:anywhere; line-height:1.3; font-size:15px;
+  }
+  .student .student-info small { white-space:normal; line-height:1.45; overflow-wrap:break-word; }
+  .student.inactive { opacity:.88; }
+  .student-controls {
+    grid-area:controls; display:flex; align-items:center; justify-content:flex-end;
+    gap:7px; min-width:0;
+  }
+  .student-controls .status-indicator {
+    width:52px; min-width:52px; max-width:52px; height:40px; flex:none;
+    padding:0 3px; text-align:center; text-align-last:center; font-size:19px;
+    color:var(--text); background:#101114; border:1px solid #474850; border-radius:9px;
+  }
+  .student-controls .status-indicator:focus { border-color:var(--accent); outline:2px solid #d3263b33; }
+  .student-controls .edit {
+    background:transparent; color:#ff8793; padding:9px 10px; border-radius:8px;
+    white-space:nowrap;
+  }
+  .student-controls .delete-student {
+    background:#2a171b; color:#ff9aa5; border:1px solid #60303a;
+    border-radius:8px; padding:8px 10px; font-size:12px; white-space:nowrap;
+  }
+  .student-controls .delete-student:hover { background:#4a1b25; border-color:var(--accent); }
+  @media (max-width:600px) {
+    .student {
+      grid-template-columns:48px minmax(0,1fr);
+      grid-template-areas:"avatar info" "controls controls";
+      align-items:start; gap:10px 12px; padding:13px 12px;
+    }
+    .student .student-info { align-self:center; }
+    .student-controls {
+      width:100%; padding-top:9px; border-top:1px solid #303137;
+      justify-content:flex-start; flex-wrap:wrap;
+    }
+    .student-controls .status-indicator { margin-left:0; }
+    .student-controls .edit { margin-left:auto; }
+    .student-controls .delete-student { padding:8px 9px; }
+  }
   .app-section { margin-top:18px; }
   .app-type-tabs { display:flex; gap:8px; margin:16px 0; }
   .app-type-tab { flex:1; padding:12px; border:1px solid var(--line-strong); border-radius:10px; background:#17181c; color:var(--muted); font-weight:750; }
@@ -282,19 +326,22 @@ function studentsView() {
     <div class="student-list">
       ${students.length ? students.map(student => {
         const status = studentStatus(student);
+        const statusLabel = studentStatusLabel(status);
         return `<article class="student ${status === 'active' ? '' : 'inactive'}">
           <div class="avatar">${esc((student.first || '?')[0])}${esc((student.last || '?')[0])}</div>
           <div class="student-info">
             <b>${esc(`${student.last || ''} ${student.first || ''}`.trim() || 'Имя не указано')}</b>
-            <small>${esc(ageLabel(ageAt(student.dob, today)))} · ${esc(kyuLabel(student.kyu))} · ${studentStatusLabel(status)}</small>
+            <small>${esc(ageLabel(ageAt(student.dob, today)))} · ${esc(kyuLabel(student.kyu))}</small>
           </div>
-          <select data-status="${esc(student.id)}" aria-label="Статус ученика">
-            <option value="active" ${status === 'active' ? 'selected' : ''}>🟢 Активный</option>
-            <option value="temporarily_inactive" ${status === 'temporarily_inactive' ? 'selected' : ''}>🟡 Временно неактивный</option>
-            <option value="inactive" ${status === 'inactive' ? 'selected' : ''}>🔴 Неактивный</option>
-          </select>
-          <button class="edit" data-edit="${esc(student.id)}">Изменить</button>
-          <button class="delete-student" data-delete="${esc(student.id)}">Удалить</button>
+          <div class="student-controls">
+            <select class="status-indicator" data-status="${esc(student.id)}" aria-label="Статус ученика: ${esc(statusLabel)}" title="${esc(statusLabel)}">
+              <option value="active" aria-label="Активный" ${status === 'active' ? 'selected' : ''}>🟢</option>
+              <option value="temporarily_inactive" aria-label="Временно неактивный" ${status === 'temporarily_inactive' ? 'selected' : ''}>🟡</option>
+              <option value="inactive" aria-label="Неактивный" ${status === 'inactive' ? 'selected' : ''}>🔴</option>
+            </select>
+            <button class="edit" data-edit="${esc(student.id)}">Изменить</button>
+            <button class="delete-student" data-delete="${esc(student.id)}">Удалить</button>
+          </div>
         </article>`;
       }).join('') : `<div class="empty">
         <div class="empty-icon">🥋</div><b>База пока пустая</b>
@@ -318,7 +365,7 @@ function deleteStudent(id) {
 
 function filterStudents(query) {
   document.querySelectorAll('.student, .app-athlete').forEach(element => {
-    element.style.display = element.innerText.toLowerCase().includes(query.toLowerCase()) ? 'flex' : 'none';
+    element.style.display = element.innerText.toLowerCase().includes(query.toLowerCase()) ? '' : 'none';
   });
 }
 
@@ -787,14 +834,59 @@ function studentForm(student) {
 }
 
 
-function backup() {
-  const blob = new Blob([JSON.stringify({ app: 'DOJO KAISAR', version: 3, students, applications }, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'dojo-kaisar-backup.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function utf8ToBase64(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function backup() {
+  const button = document.querySelector('#backup');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+
+  const now = new Date();
+  const time = now.toTimeString().slice(0, 8).replace(/:/g, '-');
+  const fileName = `dojo-kaisar-backup-${localDateISO()}-${time}.json`;
+  const backupText = JSON.stringify({
+    app: 'DOJO KAISAR',
+    version: 4,
+    exportedAt: now.toISOString(),
+    students,
+    applications
+  }, null, 2);
+
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const result = await ApplicationStorage.saveBackup({
+        fileName,
+        mimeType: 'application/json',
+        data: utf8ToBase64(backupText)
+      });
+      alert(`Резервная копия успешно сохранена.\nФайл: ${result?.fileName || fileName}`);
+      return;
+    }
+
+    const blob = new Blob([backupText], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    alert('Резервная копия подготовлена. Проверь папку загрузок браузера.');
+  } catch (error) {
+    alert(`Не удалось создать резервную копию: ${error?.message || 'ошибка сохранения'}`);
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 async function restoreBackup(event) {
