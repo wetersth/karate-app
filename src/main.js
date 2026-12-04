@@ -289,6 +289,7 @@ function render() {
     }
   }));
   document.querySelectorAll('[data-delete]').forEach(button => button.addEventListener('click', () => deleteStudent(button.dataset.delete)));
+  document.querySelectorAll('[data-contacts]').forEach(button => button.addEventListener('click', () => showStudentContacts(button.dataset.contacts)));
 }
 
 function homeView(active, temporary, inactive) {
@@ -339,7 +340,7 @@ function studentsView() {
               <option value="temporarily_inactive" aria-label="Временно неактивный" ${status === 'temporarily_inactive' ? 'selected' : ''}>🟡</option>
               <option value="inactive" aria-label="Неактивный" ${status === 'inactive' ? 'selected' : ''}>🔴</option>
             </select>
-            <button class="edit" data-edit="${esc(student.id)}">Изменить</button>
+            <button class="contacts-button" type="button" data-contacts="${esc(student.id)}">☎ Контакты</button><button class="edit" data-edit="${esc(student.id)}">Изменить</button>
             <button class="delete-student" data-delete="${esc(student.id)}">Удалить</button>
           </div>
         </article>`;
@@ -349,6 +350,107 @@ function studentsView() {
         <button class="primary" id="addEmpty">＋ Добавить ученика</button>
       </div>`}
     </div>`;
+}
+
+function showStudentContacts(id) {
+  const student = students.find(item => item.id === id);
+  if (!student) return;
+
+  const studentName = `${student.last || ''} ${student.first || ''}`.trim() || 'Ученик';
+
+  const contacts = [
+    { label: 'Первый контакт родителя', name: student.p1name, phone: student.p1phone },
+    { label: 'Второй контакт родителя', name: student.p2name, phone: student.p2phone }
+  ];
+
+  const hasContacts = contacts.some(contact =>
+    String(contact.name || '').trim() || String(contact.phone || '').trim()
+  );
+
+  const contactCards = hasContacts ? contacts.map(contact => {
+    const name = String(contact.name || '').trim();
+    const phone = String(contact.phone || '').trim();
+    const telPhone = phone.replace(/[^\d+]/g, '');
+    let waNumber = phone.replace(/\D/g, '');
+
+    if (waNumber.length === 11 && waNumber.startsWith('8')) {
+      waNumber = '7' + waNumber.slice(1);
+    } else if (waNumber.length === 10) {
+      waNumber = '7' + waNumber;
+    }
+
+    const canWhatsApp = /^\d{8,15}$/.test(waNumber);
+
+    if (!name && !phone) return '';
+
+    return `
+      <article class="parent-contact">
+        <div class="parent-contact-label">${esc(contact.label)}</div>
+        <div class="parent-contact-name">${esc(name || 'Имя не указано')}</div>
+        ${phone
+          ? `<div class="parent-contact-phone">${esc(phone)}</div>`
+          : '<div class="parent-contact-missing">Телефон не указан</div>'}
+        <div class="contact-actions">
+          ${telPhone
+            ? `<a class="contact-action call" href="tel:${esc(telPhone)}">Позвонить</a>`
+            : ''}
+          ${canWhatsApp
+            ? `<a class="contact-action whatsapp" href="https://wa.me/${waNumber}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
+            : ''}
+        </div>
+      </article>`;
+  }).join('') : `
+    <div class="contacts-empty">
+      <div class="contacts-empty-icon">☎</div>
+      <b>Контакты пока не заполнены</b>
+      <p>Добавь телефоны родителей через кнопку «Изменить».</p>
+    </div>`;
+
+  const modal = document.createElement('div');
+  modal.className = 'modal-wrap contacts-wrap';
+
+  modal.innerHTML = `
+    <section class="contacts-modal" role="dialog" aria-modal="true">
+      <div class="contacts-top">
+        <div>
+          <div class="contacts-kicker">DOJO KAISAR</div>
+          <h2>Контакты родителей</h2>
+          <p>${esc(studentName)}</p>
+        </div>
+        <button type="button" class="contacts-close">×</button>
+      </div>
+
+      ${contactCards}
+
+      <div class="contacts-footer">
+        <button type="button" class="primary contacts-done">Готово</button>
+        <button type="button" class="secondary contacts-edit">Изменить данные</button>
+      </div>
+    </section>`;
+
+  const onKeyDown = event => {
+    if (event.key === 'Escape') close();
+  };
+
+  const close = () => {
+    modal.remove();
+    document.removeEventListener('keydown', onKeyDown);
+  };
+
+  modal.querySelector('.contacts-close').addEventListener('click', close);
+  modal.querySelector('.contacts-done').addEventListener('click', close);
+
+  modal.querySelector('.contacts-edit').addEventListener('click', () => {
+    close();
+    studentForm(student);
+  });
+
+  modal.addEventListener('click', event => {
+    if (event.target === modal) close();
+  });
+
+  document.addEventListener('keydown', onKeyDown);
+  document.body.append(modal);
 }
 
 function deleteStudent(id) {
