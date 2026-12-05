@@ -78,7 +78,30 @@ jobs:
 
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
+      - name: Verify APK signing certificate
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED_SHA256="6AFE3DDF8466AF3C38A6817395ED466230B8E58C0DA151D50CF76BDB6320D1AA"
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
 
+          if [ ! -x "$APKSIGNER" ]; then
+            echo "::error::APK signer tool not found."
+            exit 1
+          fi
+
+          ACTUAL_SHA256=$("$APKSIGNER" verify --print-certs "$APK" \
+            | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' \
+            | tr -d ':' | tr '[:lower:]' '[:upper:]')
+
+          echo "Expected certificate: $EXPECTED_SHA256"
+          echo "Actual certificate:   ${ACTUAL_SHA256:-NOT FOUND}"
+
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::error::Signing certificate mismatch. APK will not be released."
+            exit 1
+          fi
+
+          echo "APK signing certificate verified."
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
