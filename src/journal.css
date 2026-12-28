@@ -1,0 +1,35 @@
+main .nav-tabs {display:flex; flex-wrap:wrap; gap:5px}
+main .nav-tabs .nav-tab {width:auto; flex:1 0 auto; justify-content:center; padding:9px}
+.journal {max-width:760px; margin:auto; color:var(--text); overflow-wrap:anywhere}
+.journal .line,.journal .pair {display:flex; align-items:center; justify-content:space-between; gap:7px}
+.journal .line {margin:12px 0}
+.journal .pair button {flex:1; white-space:nowrap}
+.journal button,.calendar-link,.journal select,.journal input {
+  color:var(--text); background:var(--panel-3); border:1px solid var(--line-strong);
+  border-radius:10px; padding:9px; min-height:42px; font-size:14px; min-width:0
+}
+.journal input {width:100%; background:var(--bg-soft)}
+.journal #period,.journal select {width:auto; max-width:55%}
+.journal #everyone {flex:none}
+.journal h2 {font-size:19px; margin:0}
+.journal small {display:block; font-size:12px; line-height:1.5; color:var(--muted); margin-top:5px}
+.journal .chosen,.journal .days button[aria-pressed=true] {background:var(--accent-dark); border-color:#ff7586}
+.journal .good {background:#10462e; color:#99faca; border-color:#288458}
+.journal .miss {background:#531922; color:#ffa6ae; border-color:#af3949}
+.journal .entry {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; margin-top:10px; padding:14px; background:var(--panel); border:1px solid var(--line); border-radius:14px}
+.journal .entry .line {margin:0; grid-column:1/-1}
+.calendar-link {color:#ffacb5; margin-top:6px; font-size:13px}
+.book {width:min(94vw,440px); padding:14px; border:1px solid var(--line-strong); background:var(--panel); border-radius:18px; max-height:90dvh}
+.book::backdrop {background:#000b}
+.book label {display:block; margin:15px 0}
+.book input {margin-top:6px}
+.book .days {display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; margin:10px 0}
+.book .days button {padding:3px 0}
+.book .days button:disabled,.book button:disabled {opacity:.35}
+.book .days span {display:flex; justify-content:center; gap:2px}
+.book .stamp {width:14px; font:700 13px/15px system-ui; border-radius:4px}
+@media(max-width:500px) {
+  .journal .entry {grid-template-columns:minmax(0,1fr)}
+  .journal h2 {font-size:16px}
+  .journal button,.journal input {padding:7px; font-size:13px}
+}
