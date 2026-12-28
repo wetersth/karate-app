@@ -1,3 +1,5 @@
+import { createJournal } from './journal.js';
+import './journal.css';
 import * as XLSX from 'xlsx';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
@@ -211,6 +213,17 @@ function kyuLabel(value) {
   return 'Кю не указан';
 }
 
+const journal = createJournal({
+  app, today: localDateISO, esc, dateFmt, list: () => students,
+  update(id, changes) {
+    const previous = students;
+    students = students.map(s => s.id === id ? { ...s, ...changes } : s);
+    if (save()) return true;
+    students = previous;
+    return false;
+  }
+});
+
 function render() {
   const active = students.filter(student => studentStatus(student) === 'active').length;
   const temporary = students.filter(student => studentStatus(student) === 'temporarily_inactive').length;
@@ -238,11 +251,14 @@ function render() {
           <button class="nav-tab ${view === 'home' ? 'on' : ''}" data-view="home">Главная</button>
           <button class="nav-tab ${view === 'students' ? 'on' : ''}" data-view="students">База учеников</button>
           <button class="nav-tab ${view === 'applications' ? 'on' : ''}" data-view="applications">Заявки</button>
+          <button class="nav-tab ${view === 'attendance' ? 'on' : ''}" data-view="attendance">Посещения</button>
+          <button class="nav-tab ${view === 'fees' ? 'on' : ''}" data-view="fees">Оплата</button>
         </nav>
-        ${view === 'students' ? studentsView() : applicationsView()}
+        ${view === 'students' ? studentsView() : view === 'applications' ? applicationsView() : journal.viewHTML(view)}
       `}
     </main>`;
 
+  journal.bind();
   document.querySelector('#add')?.addEventListener('click', () => studentForm());
   document.querySelector('#startAdd')?.addEventListener('click', () => studentForm());
   document.querySelector('#viewDatabase')?.addEventListener('click', () => { view = 'students'; render(); });
@@ -309,6 +325,8 @@ function homeView(active, temporary, inactive) {
         <span><b>Посмотреть базу</b><small>${active} активных · ${temporary} временно неактивных · ${inactive} неактивных</small></span>
         <span class="home-arrow">›</span>
       </button>
+      <button class="home-action" data-view="attendance"><span class="home-action-icon">✓</span><span><b>Посещения</b><small>Утро 10:00 · Вечер 18:30</small></span><span class="home-arrow">›</span></button>
+      <button class="home-action" data-view="fees"><span class="home-action-icon">₸</span><span><b>Оплата</b><small>Платежи по месяцам</small></span><span class="home-arrow">›</span></button>
       <button class="home-action" id="viewApplications">
         <span class="home-action-icon">▤</span>
         <span><b>Заявки на турниры и экзамены</b><small>Создать, сохранить и выгрузить заявки</small></span>
@@ -333,6 +351,7 @@ function studentsView() {
           <div class="student-info">
             <b>${esc(`${student.last || ''} ${student.first || ''}`.trim() || 'Имя не указано')}</b>
             <small>${esc(ageLabel(ageAt(student.dob, today)))} · ${esc(kyuLabel(student.kyu))}</small>
+            ${journal.calendarLink(student)}
           </div>
           <div class="student-controls">
             <select class="status-indicator" data-status="${esc(student.id)}" aria-label="Статус ученика: ${esc(statusLabel)}" title="${esc(statusLabel)}">
@@ -457,7 +476,7 @@ function deleteStudent(id) {
   const student = students.find(item => item.id === id);
   if (!student) return;
   const name = `${student.last || ''} ${student.first || ''}`.trim() || 'этого ученика';
-  if (!confirm(`Удалить карточку «${name}»?\n\nЭто действие удалит запись из базы. Перед удалением рекомендуется сделать резервную копию.`)) return;
+  if (!confirm(`Удалить карточку «${name}»?\n\nБудут удалены карточка, посещения и оплаты. Перед удалением рекомендуется сделать резервную копию.`)) return;
 
   const previousStudents = students;
   students = students.filter(item => item.id !== id);
@@ -956,7 +975,7 @@ async function backup() {
   const fileName = `dojo-kaisar-backup-${localDateISO()}-${time}.json`;
   const backupText = JSON.stringify({
     app: 'DOJO KAISAR',
-    version: 4,
+    version: 5,
     exportedAt: now.toISOString(),
     students,
     applications
@@ -1003,7 +1022,7 @@ async function restoreBackup(event) {
     const restoredApplications = Array.isArray(parsed?.applications)
       ? parsed.applications.filter(item => item && typeof item === 'object' && ['tournament', 'exam'].includes(item.type) && Array.isArray(item.entries))
       : applications;
-    const confirmed = confirm(`В резервной копии найдено записей учеников: ${restored.length}.\nЗаявок: ${restoredApplications.length}.\nСейчас в приложении учеников: ${students.length}, заявок: ${applications.length}.\n\nЗаменить текущую базу и заявки данными из резервной копии?`);
+    const confirmed = confirm(`В резервной копии найдено записей учеников: ${restored.length}.\nЗаявок: ${restoredApplications.length}.\nСейчас в приложении учеников: ${students.length}, заявок: ${applications.length}.\n\nЗаменить текущую базу, включая посещения, оплаты и заявки, данными из резервной копии?`);
     if (!confirmed) return;
 
     const previousStudents = students;
