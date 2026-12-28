@@ -1,10 +1,11 @@
 import { createJournal } from './journal.js';
-import './journal.css';
+import { GROUPS, GROUP_LABEL, groupChange, statusChange, monthStats } from './schedule.js';
 import * as XLSX from 'xlsx';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const ApplicationStorage = registerPlugin('ApplicationStorage');
 import './style.css';
+import './journal.css';
 
 const STORAGE = 'dojo-kaisar-students-v2';
 const OLD_STORAGE = 'dojo-kaisar-students-v1';
@@ -60,6 +61,17 @@ function loadStudents() {
 }
 
 let students = loadStudents();
+const CANCELLED_KEY = 'dojo-kaisar-cancelled-v1';
+function normalizeCancelled(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([date,slots])=>/^\d{4}-\d{2}-\d{2}$/.test(date)&&Array.isArray(slots)).map(([date,slots])=>[date,[...new Set(slots.filter(slot=>['10:00','18:30','common'].includes(slot)))]]));
+}
+let cancelled = {};
+try { cancelled = normalizeCancelled(JSON.parse(localStorage.getItem(CANCELLED_KEY)||'{}')); } catch (error) { console.warn('Не удалось загрузить отмены',error); }
+function setCancelled(next) {
+  try { localStorage.setItem(CANCELLED_KEY,JSON.stringify(next));cancelled=next;return true; }
+  catch (error) { alert('Не удалось сохранить изменение расписания.');return false; }
+}
 const APPLICATIONS_KEY = 'dojo-kaisar-applications-v1';
 function loadApplications() {
   try {
@@ -72,6 +84,8 @@ function loadApplications() {
 }
 let applications = loadApplications();
 let view = 'home';
+let studentGroup = 'all';
+let studentQuery = '';
 let applicationType = 'tournament';
 let applicationDraft = null;
 let storageFolders = { tournament: null, exam: null };
@@ -215,6 +229,12 @@ function kyuLabel(value) {
 
 const journal = createJournal({
   app, today: localDateISO, esc, dateFmt, list: () => students,
+  getCancelled: () => cancelled, setCancelled, refreshStudents:()=>{if(view==='students')render();},
+  updateMany(entries) {
+    const previous=students,changes=new Map(entries.map(e=>[e.id,e.changes]));
+    students=students.map(s=>changes.has(s.id)?{...s,...changes.get(s.id)}:s);
+    if(save())return true;students=previous;return false;
+  },
   update(id, changes) {
     const previous = students;
     students = students.map(s => s.id === id ? { ...s, ...changes } : s);
@@ -230,45 +250,36 @@ function render() {
   const inactive = students.filter(student => studentStatus(student) === 'inactive').length;
 
   app.innerHTML = `
-    <header>
+    <header class="app-header">
       <img class="brand-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/>
-      <div><div class="brand">DOJO KAISAR</div><div class="sub">Управление dojo</div></div>
-      <button class="backup" id="backup">Резервная копия</button>
-      <button class="backup restore" id="restore">Восстановить</button>
+      <div class="app-brand"><div class="brand">KAISAR</div><div class="sub">Журнал тренера</div></div>
+      <details class="backup-menu"><summary aria-label="Управление базой">⚙ <span>База</span></summary><div>
+        <button class="backup" id="backup">Резервная копия</button>
+        <button class="backup restore" id="restore">Восстановить из файла</button>
+      </div></details>
       <input id="restoreFile" type="file" accept="application/json,.json" hidden>
     </header>
-    <main>
-      ${view === 'home' ? homeView(active, temporary, inactive) : `
-        <section class="summary">
-          <div>
-            <small>АКТИВНЫЕ УЧЕНИКИ</small>
-            <strong>${active}</strong>
-            <span>Временно неактивных: ${temporary} · Неактивных: ${inactive} · Всего: ${students.length}</span>
-          </div>
-          <button class="primary" id="add">＋ Добавить ученика</button>
-        </section>
-        <nav class="nav-tabs" aria-label="Разделы приложения">
-          <button class="nav-tab ${view === 'home' ? 'on' : ''}" data-view="home">Главная</button>
-          <button class="nav-tab ${view === 'students' ? 'on' : ''}" data-view="students">База учеников</button>
-          <button class="nav-tab ${view === 'applications' ? 'on' : ''}" data-view="applications">Заявки</button>
-          <button class="nav-tab ${view === 'attendance' ? 'on' : ''}" data-view="attendance">Посещения</button>
-          <button class="nav-tab ${view === 'fees' ? 'on' : ''}" data-view="fees">Оплата</button>
-        </nav>
-        ${view === 'students' ? studentsView() : view === 'applications' ? applicationsView() : journal.viewHTML(view)}
-      `}
+    <main class="app-main">
+      <nav class="nav-tabs app-nav" aria-label="Разделы приложения">
+        ${[['home','⌂','Главная'],['students','♙','Ученики'],['attendance','✓','Посещения'],['fees','₸','Оплата'],['applications','▤','Заявки']].map(([id,icon,label])=>`<button class="nav-tab ${view===id?'on':''}" data-view="${id}" ${view===id?'aria-current="page"':''}><span>${icon}</span>${label}</button>`).join('')}
+      </nav>
+      ${view==='home'?homeView(active,temporary,inactive):view==='students'?studentsView():view==='applications'?applicationsView():journal.viewHTML(view)}
     </main>`;
 
   journal.bind();
+  if(view==='students')filterStudents(studentQuery);
+  document.querySelectorAll('[data-open-session]').forEach(b=>b.onclick=()=>{journal.openSession(b.dataset.sessionDate,b.dataset.openSession);view='attendance';render();});
+  document.querySelector('#studentGroup')?.addEventListener('change',e=>{studentGroup=e.target.value;filterStudents(studentQuery);});
   document.querySelector('#add')?.addEventListener('click', () => studentForm());
   document.querySelector('#startAdd')?.addEventListener('click', () => studentForm());
   document.querySelector('#viewDatabase')?.addEventListener('click', () => { view = 'students'; render(); });
   document.querySelector('#viewApplications')?.addEventListener('click', () => { view = 'applications'; render(); });
   document.querySelector('#addEmpty')?.addEventListener('click', () => studentForm());
-  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { view = button.dataset.view; render(); }));
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { if(view==='applications'&&applicationDraft&&button.dataset.view!=='applications'&&!confirm('Выйти без сохранения заявки?'))return; if(view==='applications'&&button.dataset.view!=='applications')applicationDraft=null; view = button.dataset.view; render(); }));
   document.querySelector('#backup')?.addEventListener('click', backup);
   document.querySelector('#restore')?.addEventListener('click', () => document.querySelector('#restoreFile')?.click());
   document.querySelector('#restoreFile')?.addEventListener('change', restoreBackup);
-  document.querySelector('#search')?.addEventListener('input', event => filterStudents(event.target.value));
+  document.querySelector('#search')?.addEventListener('input', event => { if(view==='students')studentQuery=event.target.value;filterStudents(event.target.value); });
   document.querySelectorAll('[data-app-type]').forEach(button => button.addEventListener('click', () => {
     if (applicationDraft && !confirm('Выйти без сохранения изменений в заявке?')) return;
     applicationType = button.dataset.appType;
@@ -294,63 +305,43 @@ function render() {
   document.querySelectorAll('[data-status]').forEach(control => control.addEventListener('change', () => {
     const student = students.find(item => item.id === control.dataset.status);
     if (!student) return;
-    const previousStatus = studentStatus(student);
-    student.status = control.value;
-    student.active = control.value === 'active';
-    if (save()) render();
-    else {
-      student.status = previousStatus;
-      student.active = previousStatus === 'active';
-      render();
-    }
+    const previous=students;
+    students=students.map(s=>s.id===student.id?{...s,...statusChange(s,control.value,localDateISO())}:s);
+    if(!save())students=previous;
+    render();
   }));
   document.querySelectorAll('[data-delete]').forEach(button => button.addEventListener('click', () => deleteStudent(button.dataset.delete)));
   document.querySelectorAll('[data-contacts]').forEach(button => button.addEventListener('click', () => showStudentContacts(button.dataset.contacts)));
 }
 
 function homeView(active, temporary, inactive) {
-  return `<section class="welcome">
-    <img class="welcome-emblem" src="/dojo-kaisar-emblem.jpg" alt="Эмблема DOJO KAISAR"/>
-    <div class="welcome-kicker">DOJO KAISAR</div>
-    <h1>Добро пожаловать!</h1>
-    <p>Что вы хотите сделать?</p>
-    <div class="home-actions">
-      <button class="home-action home-add" id="startAdd">
-        <span class="home-action-icon">＋</span>
-        <span><b>Добавить ученика</b><small>Создать новую карточку спортсмена</small></span>
-        <span class="home-arrow">›</span>
-      </button>
-      <button class="home-action" id="viewDatabase">
-        <span class="home-action-icon">☷</span>
-        <span><b>Посмотреть базу</b><small>${active} активных · ${temporary} временно неактивных · ${inactive} неактивных</small></span>
-        <span class="home-arrow">›</span>
-      </button>
-      <button class="home-action" data-view="attendance"><span class="home-action-icon">✓</span><span><b>Посещения</b><small>Утро 10:00 · Вечер 18:30</small></span><span class="home-arrow">›</span></button>
-      <button class="home-action" data-view="fees"><span class="home-action-icon">₸</span><span><b>Оплата</b><small>Платежи по месяцам</small></span><span class="home-arrow">›</span></button>
-      <button class="home-action" id="viewApplications">
-        <span class="home-action-icon">▤</span>
-        <span><b>Заявки на турниры и экзамены</b><small>Создать, сохранить и выгрузить заявки</small></span>
-        <span class="home-arrow">›</span>
-      </button>
-    </div>
-  </section>`;
+  return `${journal.dashboard()}
+    <div class="dashboard-actions">
+      <button data-view="students"><b>База учеников</b><small>${students.length} записей · ${temporary} на паузе</small><span>›</span></button>
+      <button data-view="fees"><b>Оплата</b><small>Платежи по месяцам</small><span>›</span></button>
+      <button data-view="attendance"><b>Журнал посещений</b><small>Календарь и отметки</small><span>›</span></button>
+      <button data-view="applications"><b>Заявки</b><small>Турниры и экзамены</small><span>›</span></button>
+    </div>`;
 }
 
 function studentsView() {
   const today = localDateISO();
-  return `<div class="toolbar">
-      <input id="search" placeholder="Поиск по фамилии или имени…"/>
-      <span class="count">${students.length} записей</span>
+  return `<div class="j-heading student-heading"><div><h1>Ученики</h1><p>${students.length} записей</p></div><button class="primary" id="add">＋ Добавить</button></div>
+    <div class="toolbar student-toolbar">
+      <input id="search" placeholder="Имя или фамилия" value="${esc(studentQuery)}"/>
+      <select id="studentGroup" aria-label="Фильтр группы">${[['all','Все группы'],['10:00','Утро 10:00'],['18:30','Вечер 18:30'],['both','Обе группы'],['unassigned','Без группы']].map(([v,label])=>`<option value="${v}" ${studentGroup===v?'selected':''}>${label}</option>`).join('')}</select>
     </div>
     <div class="student-list">
-      ${students.length ? students.map(student => {
+      ${students.length ? students.slice().sort((a,b)=>((a.last||'')+' '+(a.first||'')).localeCompare((b.last||'')+' '+(b.first||''),'ru')).map(student => {
         const status = studentStatus(student);
         const statusLabel = studentStatusLabel(status);
-        return `<article class="student ${status === 'active' ? '' : 'inactive'}">
+        const stats=monthStats(student,today.slice(0,7),today,cancelled);
+        return `<article data-student-group="${esc(GROUPS.includes(student.trainingSlot)?student.trainingSlot:'unassigned')}" class="student ${status === 'active' ? '' : 'inactive'}">
           <div class="avatar">${esc((student.first || '?')[0])}${esc((student.last || '?')[0])}</div>
           <div class="student-info">
             <b>${esc(`${student.last || ''} ${student.first || ''}`.trim() || 'Имя не указано')}</b>
             <small>${esc(ageLabel(ageAt(student.dob, today)))} · ${esc(kyuLabel(student.kyu))}</small>
+            <div class="student-meta"><span class="j-chip ${GROUPS.includes(student.trainingSlot)?'':'needs-group'}">${esc(GROUP_LABEL[student.trainingSlot]||'Без группы')}</span><span class="j-muted">${stats.total} посещ. в этом месяце</span></div>
             ${journal.calendarLink(student)}
           </div>
           <div class="student-controls">
@@ -486,7 +477,9 @@ function deleteStudent(id) {
 
 function filterStudents(query) {
   document.querySelectorAll('.student, .app-athlete').forEach(element => {
-    element.style.display = element.innerText.toLowerCase().includes(query.toLowerCase()) ? '' : 'none';
+    const group=element.dataset.studentGroup;
+    const groupMatches=view!=='students'||studentGroup==='all'||group===studentGroup||(['10:00','18:30'].includes(studentGroup)&&group==='both');
+    element.style.display = groupMatches && element.innerText.toLowerCase().includes(query.trim().toLowerCase()) ? '' : 'none';
   });
 }
 
@@ -525,7 +518,7 @@ function applicationListView(typeLabel) {
     ${list.length ? `<div class="app-cards">${list.map(item => `<article class="app-card">
       <div class="app-card-head"><div><div class="app-card-title">${esc(item.name)}</div><div class="app-card-meta">${dateFmt(item.date)} · Участников: ${item.entries?.length || 0} · Изменена: ${dateFmt((item.updatedAt || item.createdAt || '').slice(0,10))}</div></div></div>
       <div class="app-card-actions"><button class="app-secondary" data-app-open="${esc(item.id)}">Изменить</button><button class="primary" data-app-export="${esc(item.id)}">Экспорт .xlsx</button><button class="app-secondary" data-app-delete="${esc(item.id)}">Удалить</button></div>
-    </article>`).join('')}</div>` : `<div class="empty"><div class="empty-icon">${applicationType === 'exam' ? '🥋' : '🏆'}</div><b>Заявок пока нет</b><p>Создай первую заявку на ${applicationType === 'exam' ? 'экзамен' : 'турнир'}.</p><button class="primary" id="newApplication">＋ Создать заявку</button></div>`}`;
+    </article>`).join('')}</div>` : `<div class="empty"><div class="empty-icon">${applicationType === 'exam' ? '🥋' : '🏆'}</div><b>Заявок пока нет</b><p>Создай первую заявку на ${applicationType === 'exam' ? 'экзамен' : 'турнир'}.</p></div>`}`;
 }
 
 function applicationEditorView() {
@@ -763,197 +756,54 @@ async function exportApplication(id) {
 }
 
 function studentForm(student) {
-  const editing = !!student;
-  const modal = document.createElement('div');
-  modal.className = 'modal-wrap wizard-wrap';
-  const dateParts = (student?.dob || '').split('-');
-  let draftDate = { day: dateParts[2] || '', month: dateParts[1] || '', year: dateParts[0] || '' };
-  const data = {
-    first: student?.first || '',
-    last: student?.last || '',
-    dob: student?.dob || '',
-    gender: student?.gender || '',
-    kyu: student?.kyu ?? '',
-    status: student ? studentStatus(student) : 'active',
-    p1name: student?.p1name || '',
-    p1phone: student?.p1phone || '',
-    p2name: student?.p2name || '',
-    p2phone: student?.p2phone || ''
+  const editing=!!student;
+  const modal=document.createElement('dialog');modal.className='journal j-dialog student-form';
+  const s=student||{};
+  modal.innerHTML=`<form>
+    <div class="j-dialog-head"><div><small>База учеников</small><h2>${editing?'Редактировать ученика':'Новый ученик'}</h2></div><button type="button" data-close aria-label="Закрыть">✕</button></div>
+    <div class="student-form-grid">
+      <label>Фамилия<input name="last" required autocomplete="family-name" value="${esc(s.last)}"></label>
+      <label>Имя<input name="first" required autocomplete="given-name" value="${esc(s.first)}"></label>
+    </div>
+    <fieldset class="group-field"><legend>Основная группа *</legend>
+      <div class="group-options">${GROUPS.map(g=>`<label><input name="trainingSlot" type="radio" value="${g}" required ${s.trainingSlot===g?'checked':''}><span><b>${g==='both'?'Обе группы':g}</b><small>${g==='both'?'Вт и Чт оба занятия':g==='10:00'?'Вт и Чт · утро':'Вт и Чт · вечер'}</small></span></label>`).join('')}</div>
+      <p class="j-caption">Суббота — общее занятие для всех групп.</p>
+    </fieldset>
+    <div class="student-form-grid">
+      <label>Дата начала занятий<input name="joinedOn" type="date" max="${localDateISO()}" ${editing?'':'required'} value="${esc(editing?s.joinedOn||'':localDateISO())}"></label>
+      <label>Дата рождения<input name="dob" type="date" min="1900-01-01" max="${localDateISO()}" value="${esc(s.dob)}"></label>
+      <label>Пол<select name="gender"><option value="">Не указан</option><option value="M" ${s.gender==='M'?'selected':''}>Мужской</option><option value="F" ${s.gender==='F'?'selected':''}>Женский</option></select></label>
+      <label>Пояс (кю)<input name="kyu" type="number" min="0" max="10" step="1" inputmode="numeric" placeholder="0–10" value="${esc(s.kyu)}"></label>
+      <label>Статус<select name="status">${VALID_STATUSES.map(st=>`<option value="${st}" ${studentStatus(s)===st?'selected':''}>${studentStatusLabel(st)}</option>`).join('')}</select></label>
+    </div>
+    <details class="j-parent" ${!editing?'open':''}><summary>Контакты родителей</summary>
+      <label>Имя первого родителя<input name="p1name" value="${esc(s.p1name)}"></label>
+      <label>Телефон<input name="p1phone" type="tel" value="${esc(s.p1phone)}" placeholder="+7 …"></label>
+      <label>Имя второго родителя<input name="p2name" value="${esc(s.p2name)}"></label>
+      <label>Телефон<input name="p2phone" type="tel" value="${esc(s.p2phone)}" placeholder="+7 …"></label>
+    </details>
+    <div class="student-form-actions"><button type="button" data-close>Отмена</button><button class="j-primary" type="submit">Сохранить ученика</button></div>
+  </form>`;
+  document.body.append(modal);modal.onclose=()=>modal.remove();
+  modal.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>modal.close());
+  modal.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const data=Object.fromEntries(new FormData(e.currentTarget));
+    for(const key of Object.keys(data))data[key]=String(data[key]).trim();
+    if(!data.first||!data.last){alert('Укажите имя и фамилию.');return;}
+    if(!GROUPS.includes(data.trainingSlot)){alert('Выберите основную группу.');return;}
+    // Existing enrollment dates and legacy visit/payment records are preserved.
+    const assignment=editing?groupChange({...s,joinedOn:data.joinedOn||s.joinedOn},data.trainingSlot,!GROUPS.includes(s.trainingSlot)&&data.joinedOn?data.joinedOn:localDateISO()):{trainingSlot:data.trainingSlot};
+    data.id=s.id||makeId();data.active=data.status==='active';
+    const before=students;
+    const record={...s,...data,...assignment,...(editing?statusChange(s,data.status,localDateISO()):{})};
+    if(editing)students=students.map(item=>item.id===s.id?record:item);
+    else students=[record,...students];
+    if(save()){modal.close();view='students';studentQuery='';studentGroup='all';render();}
+    else students=before;
   };
-
-  const steps = [
-    { title: 'Имя и фамилия', description: 'Укажи имя и фамилию ученика.' },
-    { title: 'Дата рождения', description: 'Введи день, месяц и год рождения.' },
-    { title: 'Пол ученика', description: 'Это нужно для правильной сортировки участников соревнований.' },
-    { title: 'Пояс (кю)', description: 'Укажи текущий ученический пояс. Этот шаг можно пропустить.' },
-    { title: 'Статус ученика', description: 'Активные ученики учитываются в общем количестве.' },
-    { title: 'Первый контакт родителя', description: 'Контактные данные можно добавить сейчас или позже.' },
-    { title: 'Второй контакт родителя', description: 'Дополнительный контакт необязателен.' }
-  ];
-  let step = 0;
-
-  function fields() {
-    if (step === 0) return `<div class="wizard-fields">
-      <label>Имя<input name="first" autocomplete="given-name" placeholder="Например, Артём" value="${esc(data.first)}"/></label>
-      <label>Фамилия<input name="last" autocomplete="family-name" placeholder="Например, Иванов" value="${esc(data.last)}"/></label>
-    </div>`;
-    if (step === 1) return `<div class="birth-fields">
-      <label>Число<input name="day" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]*" placeholder="ДД" value="${esc(draftDate.day)}"/></label>
-      <label>Месяц<input name="month" type="text" inputmode="numeric" maxlength="2" pattern="[0-9]*" placeholder="ММ" value="${esc(draftDate.month)}"/></label>
-      <label>Год<input name="year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="ГГГГ" value="${esc(draftDate.year)}"/></label>
-    </div>`;
-    if (step === 2) return `<div class="choice-grid">
-      <label class="choice"><input type="radio" name="gender" value="M" ${data.gender === 'M' ? 'checked' : ''}/><span>Мужской</span></label>
-      <label class="choice"><input type="radio" name="gender" value="F" ${data.gender === 'F' ? 'checked' : ''}/><span>Женский</span></label>
-    </div>`;
-    if (step === 3) return `<div class="wizard-fields single">
-      <label>Кю<input name="kyu" type="number" min="0" max="10" inputmode="numeric" placeholder="Например, 10 или 0" value="${esc(data.kyu)}"/></label>
-    </div><p class="field-hint">0 кю — белый пояс. Можно указать значение от 0 до 10.</p>`;
-    if (step === 4) return `<div class="wizard-fields single"><label>Статус<select name="status">
-      <option value="active" ${data.status === 'active' ? 'selected' : ''}>🟢 Активный</option>
-      <option value="temporarily_inactive" ${data.status === 'temporarily_inactive' ? 'selected' : ''}>🟡 Временно неактивный</option>
-      <option value="inactive" ${data.status === 'inactive' ? 'selected' : ''}>🔴 Неактивный</option>
-    </select></label></div>`;
-    if (step === 5) return `<div class="wizard-fields">
-      <label>Имя родителя<input name="p1name" autocomplete="name" placeholder="Имя и фамилия" value="${esc(data.p1name)}"/></label>
-      <label>Телефон родителя<input name="p1phone" type="tel" autocomplete="tel" placeholder="+7…" value="${esc(data.p1phone)}"/></label>
-    </div>`;
-    return `<div class="wizard-fields">
-      <label>Имя второго родителя<input name="p2name" autocomplete="name" placeholder="Имя и фамилия" value="${esc(data.p2name)}"/></label>
-      <label>Телефон второго родителя<input name="p2phone" type="tel" autocomplete="tel" placeholder="+7…" value="${esc(data.p2phone)}"/></label>
-    </div>`;
-  }
-
-  function captureDraft() {
-    const value = name => modal.querySelector(`[name="${name}"]`)?.value?.trim() ?? '';
-    if (step === 0) { data.first = value('first'); data.last = value('last'); }
-    else if (step === 1) draftDate = { day: value('day'), month: value('month'), year: value('year') };
-    else if (step === 2) data.gender = modal.querySelector('[name="gender"]:checked')?.value || '';
-    else if (step === 3) data.kyu = value('kyu');
-    else if (step === 4) data.status = value('status') || 'active';
-    else if (step === 5) { data.p1name = value('p1name'); data.p1phone = value('p1phone'); }
-    else if (step === 6) { data.p2name = value('p2name'); data.p2phone = value('p2phone'); }
-  }
-
-  function readStep() {
-    captureDraft();
-    const value = name => modal.querySelector(`[name="${name}"]`)?.value?.trim() ?? '';
-    if (step === 0) {
-      data.first = value('first');
-      data.last = value('last');
-    } else if (step === 1) {
-      const { day, month, year } = draftDate;
-      if (!day && !month && !year) { data.dob = ''; return true; }
-      if (!day || !month || !year) {
-        alert('Заполни число, месяц и год либо нажми «Пропустить».');
-        return false;
-      }
-      const dayNumber = Number(day);
-      const monthNumber = Number(month);
-      const yearNumber = Number(year);
-      const date = new Date(yearNumber, monthNumber - 1, dayNumber);
-      if (yearNumber < 1900 || yearNumber > new Date().getFullYear() || date.getFullYear() !== yearNumber || date.getMonth() !== monthNumber - 1 || date.getDate() !== dayNumber) {
-        alert('Проверь дату рождения. Такой даты не существует.');
-        return false;
-      }
-      data.dob = `${yearNumber}-${String(monthNumber).padStart(2, '0')}-${String(dayNumber).padStart(2, '0')}`;
-    } else if (step === 2) {
-      data.gender = modal.querySelector('[name="gender"]:checked')?.value || '';
-    } else if (step === 3) {
-      const kyu = value('kyu');
-      if (kyu !== '' && (Number(kyu) < 0 || Number(kyu) > 10 || !Number.isInteger(Number(kyu)))) {
-        alert('Кю должно быть целым числом от 0 до 10. 0 кю — белый пояс.');
-        return false;
-      }
-      data.kyu = kyu;
-    } else if (step === 4) {
-      data.status = value('status') || 'active';
-    } else if (step === 5) {
-      data.p1name = value('p1name');
-      data.p1phone = value('p1phone');
-    } else if (step === 6) {
-      data.p2name = value('p2name');
-      data.p2phone = value('p2phone');
-    }
-    return true;
-  }
-
-  function renderStep() {
-    const current = steps[step];
-    const progress = Math.round(((step + 1) / steps.length) * 100);
-    const last = step === steps.length - 1;
-    modal.innerHTML = `<div class="wizard-modal" role="dialog" aria-modal="true" aria-label="${editing ? 'Редактирование ученика' : 'Добавление ученика'}">
-      <div class="wizard-top"><div class="wizard-brand">DOJO KAISAR · ${editing ? 'РЕДАКТИРОВАНИЕ' : 'НОВЫЙ УЧЕНИК'}</div><button type="button" class="close" aria-label="Закрыть">×</button></div>
-      <div class="wizard-progress-head"><span>Шаг ${step + 1} из ${steps.length}</span><span>${progress}%</span></div>
-      <div class="wizard-progress"><span style="width:${progress}%"></span></div>
-      <h2>${current.title}</h2><p class="wizard-description">${current.description}</p>
-      <div class="wizard-content">${fields()}</div>
-      <div class="wizard-actions">
-        <button type="button" class="secondary wizard-back" ${step === 0 ? 'disabled' : ''}>Назад</button>
-        <button type="button" class="wizard-skip">${last ? 'Пропустить и сохранить' : 'Пропустить'}</button>
-        <button type="button" class="primary wizard-next">${last ? (editing ? 'Сохранить изменения' : 'Сохранить ученика') : 'Далее'}</button>
-      </div>
-    </div>`;
-
-    modal.querySelector('.close').onclick = () => modal.remove();
-    modal.querySelector('.wizard-back').onclick = () => {
-      if (step > 0) { captureDraft(); step--; renderStep(); }
-    };
-    modal.querySelector('.wizard-next').onclick = () => {
-      if (!readStep()) return;
-      if (last) saveStudent();
-      else { step++; renderStep(); }
-    };
-    modal.querySelector('.wizard-skip').onclick = () => {
-      if (last) saveStudent();
-      else { step++; renderStep(); }
-    };
-
-    const firstInput = modal.querySelector('input:not([type=radio]),select');
-    firstInput?.focus({ preventScroll: true });
-
-    if (step === 1) {
-      const day = modal.querySelector('[name="day"]');
-      const month = modal.querySelector('[name="month"]');
-      const year = modal.querySelector('[name="year"]');
-      day?.addEventListener('input', () => {
-        day.value = day.value.replace(/\D/g, '').slice(0, 2);
-        if (day.value.length === 2) month?.focus();
-      });
-      month?.addEventListener('input', () => {
-        month.value = month.value.replace(/\D/g, '').slice(0, 2);
-        if (month.value.length === 2) year?.focus();
-      });
-      year?.addEventListener('input', () => {
-        year.value = year.value.replace(/\D/g, '').slice(0, 4);
-      });
-    }
-
-    modal.querySelectorAll('input').forEach(input => input.addEventListener('keydown', event => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        if (step === 1 && input.name === 'day' && input.value) { modal.querySelector('[name="month"]')?.focus(); return; }
-        if (step === 1 && input.name === 'month' && input.value) { modal.querySelector('[name="year"]')?.focus(); return; }
-        modal.querySelector('.wizard-next').click();
-      }
-    }));
-  }
-
-  function saveStudent() {
-    data.id = student?.id || makeId();
-    data.status = VALID_STATUSES.includes(data.status) ? data.status : 'active';
-    data.active = data.status === 'active';
-    const previousStudents = students;
-    if (editing) students = students.map(item => item.id === student.id ? { ...item, ...data } : item);
-    else students.unshift(data);
-    if (save()) { modal.remove(); view = 'students'; render(); }
-    else students = previousStudents;
-  }
-
-  document.body.append(modal);
-  renderStep();
+  modal.showModal();
 }
-
 
 function utf8ToBase64(value) {
   const bytes = new TextEncoder().encode(value);
@@ -975,10 +825,11 @@ async function backup() {
   const fileName = `dojo-kaisar-backup-${localDateISO()}-${time}.json`;
   const backupText = JSON.stringify({
     app: 'DOJO KAISAR',
-    version: 5,
+    version: 6,
     exportedAt: now.toISOString(),
     students,
-    applications
+    applications,
+    cancelled
   }, null, 2);
 
   try {
@@ -1027,10 +878,13 @@ async function restoreBackup(event) {
 
     const previousStudents = students;
     const previousApplications = applications;
+    const previousCancelled = cancelled;
+    const restoredCancelled = normalizeCancelled(parsed?.cancelled);
     students = restored;
     applications = restoredApplications;
     if (!save()) { students = previousStudents; applications = previousApplications; return; }
     if (!saveApplications()) { students = previousStudents; applications = previousApplications; save(); return; }
+    if(!setCancelled(restoredCancelled)){students=previousStudents;applications=previousApplications;save();saveApplications();cancelled=previousCancelled;return;}
     applicationDraft = null;
     view = 'home';
     render();
@@ -1043,3 +897,4 @@ async function restoreBackup(event) {
 }
 
 render();
+

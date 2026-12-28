@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'tests/**'
       - 'android-plugin/**'
       - 'public/**'
       - 'index.html'
@@ -45,6 +46,9 @@ jobs:
 
       - name: Install npm dependencies
         run: npm install
+
+      - name: Test schedule and journal logic
+        run: npm test
 
       - name: Build web app
         run: npm run build
@@ -124,3 +128,4 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
