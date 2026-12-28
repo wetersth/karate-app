@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+env:
+  EXPECTED_SHA256: "6AFE3DDF8466AF3C38A6817395ED466230B8E58C0DA151D50CF76BDB6320D1AA"
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -76,12 +79,24 @@ jobs:
           chmod 600 "$HOME/.android/debug.keystore"
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
 
+          KEY_SHA256=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')
+          if [ "$KEY_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::error::Configured signing certificate ($KEY_SHA256) differs from installed app. Restore original signing key."
+            exit 1
+          fi
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs.debug.storeFile = new File(System.getProperty("user.home"), ".android/debug.keystore")
+              buildTypes.debug.signingConfig = signingConfigs.debug
+          }
+          GRADLE
+
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
       - name: Verify APK signing certificate
         run: |
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
-          EXPECTED_SHA256="6AFE3DDF8466AF3C38A6817395ED466230B8E58C0DA151D50CF76BDB6320D1AA"
           APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
 
           if [ ! -x "$APKSIGNER" ]; then
