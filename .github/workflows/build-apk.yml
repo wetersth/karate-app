@@ -1,9 +1,9 @@
-name: Build DOJO KAISAR Android APK
+name: Build standalone KAISAR Journal APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [build/kaisar-journal]
     paths:
       - 'src/**'
       - 'android-plugin/**'
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  EXPECTED_SHA256: "6AFE3DDF8466AF3C38A6817395ED466230B8E58C0DA151D50CF76BDB6320D1AA"
+  EXPECTED_SHA256: "0824448762A8DB3B379F55F8860EA01292317D060A7116E7B90EAC52C769F537"
 
 jobs:
   build-apk:
@@ -75,19 +75,21 @@ jobs:
             exit 1
           fi
           mkdir -p "$HOME/.android"
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
-          chmod 600 "$HOME/.android/debug.keystore"
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/journal.keystore"
+          chmod 600 "$HOME/.android/journal.keystore"
+          keytool -list -keystore "$HOME/.android/journal.keystore" -storepass android -alias androiddebugkey >/dev/null
 
-          KEY_SHA256=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')
+          KEY_SHA256=$(keytool -exportcert -keystore "$HOME/.android/journal.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')
           if [ "$KEY_SHA256" != "$EXPECTED_SHA256" ]; then
             echo "::error::Configured signing certificate ($KEY_SHA256) differs from installed app. Restore original signing key."
             exit 1
           fi
+          sed -i 's/DOJO KAISAR/KAISAR Журнал/g' android/app/src/main/res/values/strings.xml
           cat >> android/app/build.gradle <<'GRADLE'
 
           android {
-              signingConfigs.debug.storeFile = new File(System.getProperty("user.home"), ".android/debug.keystore")
+              defaultConfig.applicationId = "kz.dojo.kaisar.journal"
+              signingConfigs.debug.storeFile = new File(System.getProperty("user.home"), ".android/journal.keystore")
               buildTypes.debug.signingConfig = signingConfigs.debug
           }
           GRADLE
@@ -116,11 +118,16 @@ jobs:
             exit 1
           fi
 
+          AAPT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/journal-badging.txt"
+          grep -F "package: name='kz.dojo.kaisar.journal'" "$RUNNER_TEMP/journal-badging.txt"
+          grep -F "application-label:'KAISAR Журнал'" "$RUNNER_TEMP/journal-badging.txt"
           echo "APK signing certificate verified."
+          cp "$APK" KAISAR-Journal.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: dojo-kaisar-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: KAISAR-Journal
+          path: KAISAR-Journal.apk
           if-no-files-found: error
           retention-days: 14
