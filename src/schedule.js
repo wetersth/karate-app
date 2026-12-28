@@ -103,7 +103,8 @@ export function monthStats(student,month,today,cancelled={}) {
       else if(mark==='no') missed++;
       else unmarked++;
     }
-    if(date<=today) extra+=dayRecords(student,date).filter(r=>r.mark==='yes'&&!expected.includes(r.slot)).length;
+    if(date<=today) extra+=dayRecords(student,date).filter(r=>r.mark==='yes'&&!cancelled[date]?.includes(r.slot)&&!expected.includes(r.slot)).length;
   }
   return {planned,attended,missed,extra,unmarked,future,total:attended+extra};
 }
+

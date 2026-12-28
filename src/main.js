@@ -1,3 +1,4 @@
+import {settingsFrom,effective} from './coach.js';
 import { createJournal } from './journal.js';
 import { GROUPS, GROUP_LABEL, groupChange, statusChange, monthStats } from './schedule.js';
 import * as XLSX from 'xlsx';
@@ -227,9 +228,19 @@ function kyuLabel(value) {
   return 'Кю не указан';
 }
 
+const SETTINGS_KEY='kaisar-coach-settings-v1';
+let settings=settingsFrom();
+try{settings=settingsFrom(JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}'))}
+catch{console.warn('Настройки не загружены')}
+function setSettings(value) {
+  const next=settingsFrom(value);
+  try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(next));settings=next;return true}
+  catch{alert('Не удалось сохранить настройки. Проверьте свободное место.');return false}
+}
 const journal = createJournal({
+  getSettings:()=>settings,setSettings,redraw:render,
   app, today: localDateISO, esc, dateFmt, list: () => students,
-  getCancelled: () => cancelled, setCancelled, refreshStudents:()=>{if(view==='students')render();},
+  getCancelled: () => cancelled, setCancelled, refreshStudents:()=>{if(view==='students'||view==='home')render();},
   updateMany(entries) {
     const previous=students,changes=new Map(entries.map(e=>[e.id,e.changes]));
     students=students.map(s=>changes.has(s.id)?{...s,...changes.get(s.id)}:s);
@@ -275,7 +286,7 @@ function render() {
   document.querySelector('#viewDatabase')?.addEventListener('click', () => { view = 'students'; render(); });
   document.querySelector('#viewApplications')?.addEventListener('click', () => { view = 'applications'; render(); });
   document.querySelector('#addEmpty')?.addEventListener('click', () => studentForm());
-  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { if(view==='applications'&&applicationDraft&&button.dataset.view!=='applications'&&!confirm('Выйти без сохранения заявки?'))return; if(view==='applications'&&button.dataset.view!=='applications')applicationDraft=null; view = button.dataset.view; render(); }));
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { if(view==='applications'&&applicationDraft&&button.dataset.view!=='applications'&&!confirm('Выйти без сохранения заявки?'))return; if(view==='applications'&&button.dataset.view!=='applications')applicationDraft=null; if(button.hasAttribute("data-balances"))journal.openBalances(); view = button.dataset.view; render(); }));
   document.querySelector('#backup')?.addEventListener('click', backup);
   document.querySelector('#restore')?.addEventListener('click', () => document.querySelector('#restoreFile')?.click());
   document.querySelector('#restoreFile')?.addEventListener('change', restoreBackup);
@@ -305,8 +316,10 @@ function render() {
   document.querySelectorAll('[data-status]').forEach(control => control.addEventListener('change', () => {
     const student = students.find(item => item.id === control.dataset.status);
     if (!student) return;
+    const reason=control.value==='active'?undefined:prompt('Причина паузы или ухода (необязательно)',student.exitReason||'');
+    if(reason===null){render();return;}
     const previous=students;
-    students=students.map(s=>s.id===student.id?{...s,...statusChange(s,control.value,localDateISO())}:s);
+    students=students.map(s=>s.id===student.id?{...s,exitReason:reason??s.exitReason,...statusChange(s,control.value,localDateISO())}:s);
     if(!save())students=previous;
     render();
   }));
@@ -776,6 +789,19 @@ function studentForm(student) {
       <label>Пояс (кю)<input name="kyu" type="number" min="0" max="10" step="1" inputmode="numeric" placeholder="0–10" value="${esc(s.kyu)}"></label>
       <label>Статус<select name="status">${VALID_STATUSES.map(st=>`<option value="${st}" ${studentStatus(s)===st?'selected':''}>${studentStatusLabel(st)}</option>`).join('')}</select></label>
     </div>
+    <label>Тариф в месяц, ₸ <input type="number" min="0" max="999999999" step="1" inputmode="numeric" name="price" placeholder="Не установлен" value="${esc(effective(s.tariffs,localDateISO().slice(0,7)))}"></label>
+    <p class="j-caption">Для нового ученика тариф действует с месяца начала занятий. Изменение тарифа — с текущего месяца.</p>
+    <details class="j-parent"><summary>Школа и история набора</summary>
+      <div class="student-form-grid">
+      <label>Школа<input name="school" value="${esc(s.school)}" placeholder="Название школы"></label>
+      <label>Класс<input name="schoolClass" value="${esc(s.schoolClass)}"></label>
+      <label>Пробная тренировка<input type="date" name="trialDate" max="${localDateISO()}" value="${esc(s.trialDate)}"></label>
+      <label>Как узнали<input name="source" list="sourceOptions" value="${esc(s.source)}"></label>
+      <datalist id="sourceOptions">${['Рекомендация семьи','Instagram школы','Instagram зала','Карты','Проходили мимо','Объявление','Другое'].map(v=>`<option value="${v}"></option>`).join('')}</datalist>
+      <label>Почему выбрали<input name="choice" value="${esc(s.choice)}"></label>
+      <label>Причина паузы или ухода<input name="exitReason" value="${esc(s.exitReason)}"></label>
+      </div>
+    </details>
     <details class="j-parent" ${!editing?'open':''}><summary>Контакты родителей</summary>
       <label>Имя первого родителя<input name="p1name" value="${esc(s.p1name)}"></label>
       <label>Телефон<input name="p1phone" type="tel" value="${esc(s.p1phone)}" placeholder="+7 …"></label>
@@ -794,6 +820,10 @@ function studentForm(student) {
     if(!GROUPS.includes(data.trainingSlot)){alert('Выберите основную группу.');return;}
     // Existing enrollment dates and legacy visit/payment records are preserved.
     const assignment=editing?groupChange({...s,joinedOn:data.joinedOn||s.joinedOn},data.trainingSlot,!GROUPS.includes(s.trainingSlot)&&data.joinedOn?data.joinedOn:localDateISO()):{trainingSlot:data.trainingSlot};
+    const tariffMonth=(editing?localDateISO():data.joinedOn).slice(0,7);
+    const price=data.price===''?null:Number(data.price);
+    delete data.price;
+    if(price!==effective(s.tariffs,tariffMonth))data.tariffs={...s.tariffs,[tariffMonth]:price};
     data.id=s.id||makeId();data.active=data.status==='active';
     const before=students;
     const record={...s,...data,...assignment,...(editing?statusChange(s,data.status,localDateISO()):{})};
@@ -825,7 +855,8 @@ async function backup() {
   const fileName = `dojo-kaisar-backup-${localDateISO()}-${time}.json`;
   const backupText = JSON.stringify({
     app: 'DOJO KAISAR',
-    version: 6,
+    version: 7,
+    settings,
     exportedAt: now.toISOString(),
     students,
     applications,
@@ -870,6 +901,15 @@ async function restoreBackup(event) {
     const incoming = Array.isArray(parsed) ? parsed : parsed?.students;
     if (!Array.isArray(incoming)) throw new Error('В файле не найден список учеников. Выбери файл dojo-kaisar-backup.json.');
     const restored = normalizeStudents(incoming);
+    for(const student of restored){
+    if(student.fees!=null) {
+      if(typeof student.fees!=='object'||Array.isArray(student.fees))throw Error('Некорректный раздел оплаты.');
+      for(const [month,entry] of Object.entries(student.fees)){
+        if(!/^\d{4}-(0[1-9]|1[012])$/.test(month)||!(Array.isArray(entry)?entry:[entry]).every(p=>p&&Number.isSafeInteger(Number(p.amount))&&Number(p.amount)>0&&typeof p.date==='string'))
+          throw Error('Проверьте записи об оплате в резервной копии.');
+      }
+    }
+    }
     const restoredApplications = Array.isArray(parsed?.applications)
       ? parsed.applications.filter(item => item && typeof item === 'object' && ['tournament', 'exam'].includes(item.type) && Array.isArray(item.entries))
       : applications;
@@ -885,6 +925,9 @@ async function restoreBackup(event) {
     if (!save()) { students = previousStudents; applications = previousApplications; return; }
     if (!saveApplications()) { students = previousStudents; applications = previousApplications; save(); return; }
     if(!setCancelled(restoredCancelled)){students=previousStudents;applications=previousApplications;save();saveApplications();cancelled=previousCancelled;return;}
+    if(parsed?.settings&&!setSettings(parsed.settings)){
+      students=previousStudents;applications=previousApplications;save();saveApplications();setCancelled(previousCancelled);return;
+    }
     applicationDraft = null;
     view = 'home';
     render();
@@ -897,4 +940,5 @@ async function restoreBackup(event) {
 }
 
 render();
+
 
